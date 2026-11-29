@@ -150,3 +150,12 @@ p { margin: 6px 0; }
 .tiles.ng .tile .e { filter: grayscale(.2); position: relative; }
 .tiles.ng .tile .e::after { content: '🚫'; position: absolute; font-size: 16px; right: -10px; bottom: -4px; }
 .tips { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14.5px; }
+
+/* адрес до 番 */
+.addr-label { font-weight: 700; font-size: 17px; margin: 2px 0 10px; word-break: break-all; }
+.blk { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.blk-f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.blk-f input { border: 1.5px solid var(--line); background: var(--bg); border-radius: 12px; padding: 10px; font-size: 17px; text-align: center; outline: none; width: 100%; color: var(--text); }
+.blk-f input:focus { border-color: var(--accent); }
+.warn.small { font-size: 13px; margin: 10px 0 0; }
+.warn[hidden] { display: none; }

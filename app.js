@@ -83,9 +83,62 @@ function parseJa(addr) {
   return { pref, city, ward, area: rest };
 }
 
+/* ---------- 丁目 / 番 / 号 ---------- */
+const KNUM = { '〇': 0, '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 };
+function kanjiNum(s) {
+  if (/^\d+$/.test(s)) return +s;
+  let n = 0, cur = 0;
+  for (const ch of s) {
+    if (ch === '十') { n += (cur || 1) * 10; cur = 0; }
+    else if (ch in KNUM) cur = cur * 10 + KNUM[ch];
+    else return NaN;
+  }
+  return n + cur;
+}
+function toKanji(n) {
+  n = +n; const d = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+  if (!n || n > 99) return String(n || '');
+  return (n >= 20 ? d[Math.floor(n / 10)] : '') + (n >= 10 ? '十' : '') + d[n % 10];
+}
+const toHalf = s => String(s || '')
+  .replace(/[０-９Ａ-Ｚａ-ｚ]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+  .replace(/[－ー−‐―–—]/g, '-').replace(/　/g, ' ');
+
+// Отделяет номер квартала (丁目), блока (番/番地) и дома (号) от остального адреса
+function splitBlock(raw) {
+  let s = toHalf(raw).replace(/〒?\s*\d{3}-\d{4}/, ' ');
+  let chome = '', ban = '', go = '', m, start = -1, len = 0;
+  const N = '[0-9〇一二三四五六七八九十]+';
+  if ((m = s.match(new RegExp(`(${N})\\s*丁目\\s*(?:(\\d+)\\s*(?:番地?|-)?\\s*(?:(\\d+)\\s*号?)?)?`)))) {
+    chome = kanjiNum(m[1]); ban = m[2] || ''; go = m[3] || '';
+  } else if ((m = s.match(/(\d+)\s*-?\s*chome\b[\s,]*(?:(\d+)(?:\s*-\s*(\d+))?)?/i))) {
+    chome = +m[1]; ban = m[2] || ''; go = m[3] || '';
+  } else if ((m = s.match(/(\d+)\s*番地?\s*(?:(\d+)\s*号?)?/))) {
+    ban = m[1]; go = m[2] || '';
+  } else if ((m = s.match(/(^|[^\d-])(\d{1,2})\s*-\s*(\d{1,4})(?:\s*-\s*(\d{1,4}))?(?![\d-])/))) {
+    chome = +m[2]; ban = m[3]; go = m[4] || '';
+    start = m.index + m[1].length; len = m[0].length - m[1].length;
+  }
+  if (m) {
+    if (start < 0) { start = m.index; len = m[0].length; }
+    s = s.slice(0, start) + ' ' + s.slice(start + len);
+  }
+  if (Number.isNaN(chome)) chome = '';
+  const base = s.replace(/\s+/g, ' ').replace(/ ,/g, ',').replace(/^[\s,、]+|[\s,、]+$/g, '').trim();
+  return { base, chome: chome ? String(chome) : '', ban: String(ban), go: String(go) };
+}
+
+function relabel(p) {
+  p.label = p.pref + p.city + p.ward + p.area +
+    (p.chome ? p.chome + '丁目' : '') + (p.ban ? p.ban + '番' : '') + (p.go ? p.go + '号' : '');
+  return p;
+}
+
 function mkPlace(p) {
-  const place = { pref: p.pref || '', city: p.city || '', ward: p.ward || '', area: p.area || '', lat: p.lat, lon: p.lon };
-  place.label = place.pref + place.city + place.ward + place.area;
+  const sb = splitBlock(p.area || '');
+  const place = { pref: p.pref || '', city: p.city || '', ward: p.ward || '', area: sb.base.replace(/\s/g, ''),
+    chome: sb.chome, ban: sb.ban, go: sb.go, lat: p.lat, lon: p.lon };
+  relabel(place);
   place.preset = PRESETS.find(x => x.match(place)).id;
   return place;
 }
@@ -126,14 +179,24 @@ async function geocode(q) {
   if (/^\d{3}-?\d{4}$/.test(norm)) {
     try { const r = await searchZip(norm.replace('-', '')); if (r.length) return r; } catch (e) {}
   }
+  // Геокодеры надёжно ищут только до 丁目 — 番 и 号 отделяем и подставляем обратно сами
+  const blk = splitBlock(q);
   let res = [];
   if (hasCJK(q)) {
-    try { res = await searchGSI(q); } catch (e) {}
-    if (!res.length) res = await searchNominatim(q);
+    const qq = blk.base.replace(/\s/g, '') + (blk.chome ? toKanji(blk.chome) + '丁目' : '');
+    try { res = await searchGSI(qq); } catch (e) {}
+    if (!res.length) res = await searchNominatim(qq);
+    if (!res.length && blk.chome) { try { res = await searchGSI(blk.base); } catch (e) {} }
   } else {
-    res = await searchNominatim(q);
-    if (!res.length && !/japan/i.test(q)) res = await searchNominatim(q + ', Japan');
+    const qq = blk.base || q;
+    res = await searchNominatim(qq);
+    if (!res.length && !/japan/i.test(qq)) res = await searchNominatim(qq + ', Japan');
   }
+  res.forEach(p => {
+    if (blk.chome) p.chome = blk.chome;
+    if (blk.ban) { p.ban = blk.ban; p.go = blk.go; }
+    relabel(p);
+  });
   const seen = new Set();
   return res.filter(p => !seen.has(p.label) && seen.add(p.label));
 }
@@ -165,10 +228,10 @@ function viewAddress() {
   <section class="card intro">
     <div class="intro-art">🏙️🗓️♻️</div>
     <h1>Где вы живёте?</h1>
-    <p class="muted">Введите адрес иероглифами, ромадзи или почтовым индексом — или поделитесь геолокацией.</p>
+    <p class="muted">Введите адрес иероглифами, ромадзи или почтовым индексом — или поделитесь геолокацией. Укажите адрес <b>до 番</b>: график может отличаться даже внутри одного 丁目.</p>
     <form id="search-form" class="search">
       <input id="q" type="search" enterkeyhint="search" autocomplete="street-address" autocapitalize="off"
-        placeholder="世田谷区三軒茶屋 · Setagaya, Tokyo · 154-0024" value="${esc(ui.lastQuery || '')}">
+        placeholder="世田谷区三軒茶屋1-12-3 · 1-12-3 Sangenjaya, Setagaya" value="${esc(ui.lastQuery || '')}">
       <button class="btn primary" type="submit" ${ui.busy ? 'disabled' : ''}>Найти</button>
     </form>
     <button id="geo" class="btn ghost wide" ${ui.busy ? 'disabled' : ''}>📍 Определить по геолокации</button>
@@ -184,7 +247,9 @@ function viewSchedule() {
   const preset = presetById(d.presetId);
   const used = new Set(d.cats.map(x => x.c));
   const free = Object.keys(CATS).filter(k => !used.has(k));
-  const q = encodeURIComponent(`${d.place.city || ''}${d.place.ward || ''} ${d.place.area || ''} ごみ 収集日`);
+  const P = d.place;
+  const q = encodeURIComponent(`${P.city || ''}${P.ward || ''} ${P.area || ''}${P.chome ? P.chome + '丁目' : ''} ごみ 収集日`);
+  const blkInput = (k, l, ph) => `<label class="blk-f"><span>${l}</span><input data-blk="${k}" inputmode="numeric" pattern="[0-9]*" maxlength="5" placeholder="${ph}" value="${esc(P[k] || '')}"></label>`;
   const rows = d.cats.map((x, i) => {
     const C = CATS[x.c];
     const r = x.rule;
@@ -210,10 +275,13 @@ function viewSchedule() {
     <div class="brand small">Настройка графика</div><span style="width:40px"></span>
   </header>
   <section class="card">
-    <div class="eyebrow">📍 ${esc(d.place.label)}</div>
-    <h2>${esc(preset.name)}</h2>
+    <div class="eyebrow">📍 Адрес</div>
+    <div class="addr-label" id="addr-label">${esc(P.label)}</div>
+    <div class="blk">${blkInput('chome', '丁目', '1')}${blkInput('ban', '番', '12')}${blkInput('go', '号', '3')}</div>
+    <div class="warn small" id="ban-warn" ${P.ban ? 'hidden' : ''}>📌 Укажите <b>番</b> — дни вывоза могут отличаться даже внутри одного 丁目.</div>
+    <h2 style="margin-top:14px">${esc(preset.name)}</h2>
     <p class="muted">${esc(preset.note)}</p>
-    <div class="warn">⚠️ Дни вывоза зависят от квартала (丁目) и заполнены <b>примерно</b>. Сверьте их с официальным графиком вашего района и поправьте ниже.</div>
+    <div class="warn">⚠️ Дни вывоза заполнены <b>примерно</b>. Откройте официальную таблицу района и найдите строку с вашим 丁目 и 番 — там часто указаны диапазоны, например «1〜15番». Поправьте дни ниже.</div>
     <a class="btn ghost wide" href="https://www.google.com/search?q=${q}" target="_blank" rel="noopener">🔎 Найти официальный график района</a>
     <button class="btn ghost wide" data-go="address">✏️ Изменить адрес</button>
   </section>
@@ -234,7 +302,7 @@ function viewMain() {
   if (!ui.selected) ui.selected = t;
   const preset = presetById(S.presetId);
   const place = S.place;
-  const short = (place.city || '') + (place.ward || '') + (place.area ? ' ' + place.area : '');
+  const short = place.label.slice((place.pref || '').length);
 
   // календарь
   const m = ui.month;
@@ -439,6 +507,17 @@ app.addEventListener('submit', e => {
   if (e.target.id === 'search-form') { e.preventDefault(); doSearch(document.getElementById('q').value); }
 });
 
+app.addEventListener('input', e => {
+  const k = e.target.dataset.blk;
+  if (!k || !ui.draft) return;
+  const v = toHalf(e.target.value).replace(/\D/g, '');
+  if (v !== e.target.value) e.target.value = v;
+  ui.draft.place[k] = v;
+  relabel(ui.draft.place);
+  document.getElementById('addr-label').textContent = ui.draft.place.label;
+  document.getElementById('ban-warn').hidden = !!ui.draft.place.ban;
+});
+
 app.addEventListener('change', e => {
   if (e.target.id === 'add-cat' && e.target.value) {
     const k = e.target.value;
@@ -495,6 +574,13 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeInfo();
 
 // обновить «сегодня», если приложение долго висело в фоне
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ui.view === 'main') { ui.month = null; ui.selected = null; render(); } });
+
+// миграция адреса, сохранённого прошлой версией (без 丁目/番)
+if (S.place && S.place.ban === undefined) {
+  const sb = splitBlock(S.place.area || '');
+  Object.assign(S.place, { area: sb.base.replace(/\s/g, '').replace(/^(.{2,})\1/, '$1'), chome: sb.chome, ban: sb.ban, go: sb.go });
+  relabel(S.place); save();
+}
 
 render();
 

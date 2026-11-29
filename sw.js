@@ -1,4 +1,4 @@
-const VERSION = 'gomi-v1';
+const VERSION = 'gomi-v2';
 const ASSETS = ['./', './index.html', './styles.css', './data.js', './app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
@@ -12,16 +12,21 @@ self.addEventListener('activate', e => {
     .then(() => self.clients.claim()));
 });
 
+// Сначала сеть (чтобы обновления с GitHub приходили сразу), без сети — кэш
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return; // API-запросы идут в сеть
-  // stale-while-revalidate: мгновенно из кэша, в фоне обновляем
-  e.respondWith(caches.open(VERSION).then(async cache => {
-    const cached = await cache.match(e.request, { ignoreSearch: true });
-    const network = fetch(e.request).then(res => {
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  e.respondWith((async () => {
+    const cache = await caches.open(VERSION);
+    try {
+      const ctl = new AbortController();
+      const t = setTimeout(() => ctl.abort(), 4000);
+      const res = await fetch(e.request, { signal: ctl.signal, cache: 'no-cache' });
+      clearTimeout(t);
       if (res.ok) cache.put(e.request, res.clone());
       return res;
-    }).catch(() => cached || cache.match('./index.html'));
-    return cached || network;
-  }));
+    } catch (err) {
+      return (await cache.match(e.request, { ignoreSearch: true })) || cache.match('./index.html');
+    }
+  })());
 });
