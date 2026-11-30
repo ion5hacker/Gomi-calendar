@@ -191,3 +191,6 @@ p { margin: 6px 0; }
 .grid.wd .we { color: #C7283D; }
 @media (prefers-color-scheme: dark) { .chip.we, .grid.wd .we { color: #FF8A99; } .day.hol .num, .hol-tag { color: #FF8A99; } .btn.danger { color: #FF8A99; } .day.hol.today .num { color: #1a0a0d; background: #FF8A99; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+.backup-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.backup-btns .btn { flex: 1; min-width: 140px; }
+.backup h3 { margin-bottom: 2px; }

@@ -51,15 +51,15 @@ const ordinal = n => LG() === 'ja' ? '第' + n : LG() === 'en' ? n + (['st', 'nd
 
 /* ---------- профили (несколько адресов) ---------- */
 function migrate() {
-  if (!Array.isArray(S.profiles)) {
-    S.profiles = S.cats && S.place ? [{ name: 'Дом', place: S.place, presetId: S.presetId, cats: S.cats, skipNY: true }] : [];
-    delete S.place; delete S.presetId; delete S.cats;
-  }
-  if (typeof S.active !== 'number' || S.active >= S.profiles.length) S.active = 0;
   if (!S.lang) {
     const nl = (navigator.language || 'ru').slice(0, 2);
     S.lang = nl === 'ja' ? 'ja' : nl === 'ru' || nl === 'uk' || nl === 'be' ? 'ru' : 'en';
   }
+  if (!Array.isArray(S.profiles)) {
+    S.profiles = S.cats && S.place ? [{ name: (I[S.lang] || I.ru).home, place: S.place, presetId: S.presetId, cats: S.cats, skipNY: true }] : [];
+    delete S.place; delete S.presetId; delete S.cats;
+  }
+  if (typeof S.active !== 'number' || S.active >= S.profiles.length) S.active = 0;
   save();
 }
 const defaultName = () => {
@@ -298,6 +298,7 @@ function viewAddress() {
     ${results ? `<div class="results">${results}</div>` : ''}
   </section>
   ${cur() ? `<button class="btn ghost wide" data-go="main">${t('backToCal')}</button>` : ''}
+  ${cur() ? '' : backupCard(false)}
   <footer class="foot">${t('credits')}</footer>`;
 }
 
@@ -473,6 +474,7 @@ function viewMain() {
   <button id="ics" class="btn primary wide big">${t('addIcs')}</button>
   <button id="share" class="btn ghost wide">${t('share')}</button>
   <p class="muted small center">${t('icsNote')}</p>
+  ${backupCard(true)}
   <footer class="foot">${t('foot', { preset: esc(presetTitle(place, preset)) })}</footer>`;
 }
 
@@ -480,7 +482,9 @@ function viewMain() {
 function openInfo(id, jaLocal) {
   const C = CATS[id];
   if (!C) return;
-  const ru = LG() === 'ru';
+  const ref = (CAT_REF[LG()] || {})[id];
+  const txt = (arr, tr) => arr.map(([e, x], i) => [e, tr ? tr[i] : x]);
+  const R = ref ? { desc: ref.desc, ok: txt(C.ok, ref.ok), ng: txt(C.ng, ref.ng), tips: ref.tips } : { desc: C.desc, ok: C.ok, ng: C.ng, tips: C.tips };
   const tiles = arr => arr.map(([e, tx]) => `<div class="tile"><span class="e">${e}</span><span>${esc(tx)}</span></div>`).join('');
   const sheet = document.getElementById('sheet');
   ui.lastFocus = document.activeElement;
@@ -493,11 +497,10 @@ function openInfo(id, jaLocal) {
         <div><h2>${esc(catFull(id))}</h2><div class="ja">${esc(jaLocal || C.ja)}</div></div>
         <button class="x" data-close aria-label="${t('aClose')}">✕</button>
       </div>
-      ${ru ? '' : `<p class="muted small">${t('refRuOnly')}</p>`}
-      <p lang="ru">${C.desc}</p>
-      <h4>${t('ok')}</h4><div class="tiles" lang="ru">${tiles(C.ok)}</div>
-      <h4>${t('ng')}</h4><div class="tiles ng" lang="ru">${tiles(C.ng)}</div>
-      <h4>${t('tips')}</h4><ul class="tips" lang="ru">${C.tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+      <p>${esc(R.desc)}</p>
+      <h4>${t('ok')}</h4><div class="tiles">${tiles(R.ok)}</div>
+      <h4>${t('ng')}</h4><div class="tiles ng">${tiles(R.ng)}</div>
+      <h4>${t('tips')}</h4><ul class="tips">${R.tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
       <p class="muted small">${t('cityNote')}</p>
     </div>`;
   sheet.hidden = false;
@@ -541,7 +544,7 @@ function buildICS() {
       `RRULE:FREQ=${r.t === 'w' ? 'WEEKLY' : 'MONTHLY'};BYDAY=${byday}`,
       ...(ex.length ? [`EXDATE;VALUE=DATE:${ex.join(',')}`] : []),
       `SUMMARY:${icsEsc(C.icon + ' ' + catFull(x.c) + ' (' + x.ja + ')')}`,
-      `DESCRIPTION:${icsEsc((LG() === 'ru' ? C.desc + '\n' : '') + t('icsPut'))}`,
+      `DESCRIPTION:${icsEsc((((CAT_REF[LG()] || {})[x.c] || C).desc) + '\n' + t('icsPut'))}`,
       'TRANSP:TRANSPARENT',
       'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsEsc(t('icsTomorrow', { name: catFull(x.c) }))}`, 'TRIGGER:-PT4H', 'END:VALARM',
       'END:VEVENT');
@@ -557,6 +560,78 @@ function downloadICS() {
   document.body.appendChild(a);
   a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+
+/* ---------- резервная копия ---------- */
+function backupCard(withExport) {
+  return `<section class="card backup">
+    <h3>${t('backup')}</h3>
+    <p class="muted small">${t('backupNote')}</p>
+    <div class="backup-btns">
+      ${withExport ? `<button class="btn ghost" id="export-backup">${t('backupExport')}</button>` : ''}
+      <button class="btn ghost" id="import-backup">${t('backupImport')}</button>
+    </div>
+    <input type="file" id="import-file" accept=".json,application/json" hidden>
+  </section>`;
+}
+
+async function exportBackup() {
+  const data = { app: 'gomi-calendar', version: 2, exported: new Date().toISOString(), lang: S.lang, active: S.active, profiles: S.profiles };
+  const name = `gomi-backup-${isoD(today())}.json`;
+  const file = new File([JSON.stringify(data, null, 2)], name, { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  toast(t('exportDone'));
+}
+
+// Файл недоверенный: пересобираем каждое поле, ничего не берём «как есть»
+const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+const intList = (v, lo, hi) => [...new Set((Array.isArray(v) ? v : []).filter(n => Number.isInteger(n) && n >= lo && n <= hi))];
+function cleanRule(r) {
+  if (!r || typeof r !== 'object') return null;
+  if (r.t === 'w') return { t: 'w', d: intList(r.d, 0, 6) };
+  if (r.t === 'm') return { t: 'm', n: intList(r.n, 1, 5), d: intList(r.d, 0, 6) };
+  if (r.t === 'r' || r.t === 'off') return { t: r.t };
+  return null;
+}
+function cleanProfile(p) {
+  if (!p || typeof p !== 'object' || !p.place || typeof p.place !== 'object' || !Array.isArray(p.cats)) return null;
+  const q = p.place;
+  const place = { pref: str(q.pref, 20), city: str(q.city, 40), ward: str(q.ward, 40), area: str(q.area, 60),
+    chome: str(q.chome, 5).replace(/\D/g, ''), ban: str(q.ban, 5).replace(/\D/g, ''), go: str(q.go, 5).replace(/\D/g, ''), preset: str(q.preset, 20) };
+  if (Number.isFinite(q.lat) && Number.isFinite(q.lon)) { place.lat = q.lat; place.lon = q.lon; }
+  if (!place.pref && !place.city && !place.ward && !place.area) return null;
+  relabel(place);
+  const cats = p.cats.map(x => {
+    const rule = x && typeof x.c === 'string' && Object.hasOwn(CATS, x.c) ? cleanRule(x.rule) : null;
+    return rule ? { c: x.c, ja: str(x.ja, 40) || CATS[x.c].ja.split('・')[0], rule } : null;
+  }).filter(Boolean).slice(0, 20);
+  if (!cats.length) return null;
+  return { name: str(p.name, 30).trim() || t('home'), place, presetId: PRESETS.some(x => x.id === p.presetId) ? p.presetId : 'default', cats, skipNY: p.skipNY !== false };
+}
+async function importBackup(file) {
+  try {
+    if (!file || file.size > 1e6) throw new Error('size');
+    const data = JSON.parse(await file.text());
+    if (!data || data.app !== 'gomi-calendar' || !Array.isArray(data.profiles)) throw new Error('format');
+    const profiles = data.profiles.slice(0, 10).map(cleanProfile).filter(Boolean);
+    if (!profiles.length) throw new Error('empty');
+    if (S.profiles.length && !confirm(t('importConfirm', { n: profiles.length }))) return;
+    S.profiles = profiles;
+    S.active = Number.isInteger(data.active) && data.active >= 0 && data.active < profiles.length ? data.active : 0;
+    if (I[data.lang]) S.lang = data.lang;
+    save();
+    Object.assign(ui, { view: 'main', month: null, selected: null, draft: null, editIdx: null, results: [], status: '' });
+    render(); window.scrollTo(0, 0);
+    toast(t('importOk', { n: profiles.length }));
+  } catch (e) {
+    alert(t('importBad'));
+  }
 }
 
 /* ---------- поделиться ---------- */
@@ -647,6 +722,7 @@ app.addEventListener('input', e => {
 });
 
 app.addEventListener('change', e => {
+  if (e.target.id === 'import-file') { const f = e.target.files[0]; e.target.value = ''; return importBackup(f); }
   if (e.target.id === 'add-cat' && e.target.value) {
     const k = e.target.value;
     ui.draft.cats.push({ c: k, ja: CATS[k].ja.split('・')[0], rule: k === 'bulky' ? { t: 'r' } : { t: 'w', d: [] } });
@@ -681,6 +757,8 @@ app.addEventListener('click', e => {
   if (b.id === 'hide-install') { S.hideInstall = true; save(); return render(); }
   if (b.id === 'ics') return downloadICS();
   if (b.id === 'share') return doShare();
+  if (b.id === 'export-backup') return exportBackup();
+  if (b.id === 'import-backup') return document.getElementById('import-file').click();
   if (ds.month) { ui.month = new Date(ui.month.getFullYear(), ui.month.getMonth() + +ds.month, 1); return render(); }
   if (ds.date) { ui.selected = fromIso(ds.date); return render(); }
 
