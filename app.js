@@ -51,15 +51,15 @@ const ordinal = n => LG() === 'ja' ? '第' + n : LG() === 'en' ? n + (['st', 'nd
 
 /* ---------- профили (несколько адресов) ---------- */
 function migrate() {
-  if (!Array.isArray(S.profiles)) {
-    S.profiles = S.cats && S.place ? [{ name: 'Дом', place: S.place, presetId: S.presetId, cats: S.cats, skipNY: true }] : [];
-    delete S.place; delete S.presetId; delete S.cats;
-  }
-  if (typeof S.active !== 'number' || S.active >= S.profiles.length) S.active = 0;
   if (!S.lang) {
     const nl = (navigator.language || 'ru').slice(0, 2);
     S.lang = nl === 'ja' ? 'ja' : nl === 'ru' || nl === 'uk' || nl === 'be' ? 'ru' : 'en';
   }
+  if (!Array.isArray(S.profiles)) {
+    S.profiles = S.cats && S.place ? [{ name: (I[S.lang] || I.ru).home, place: S.place, presetId: S.presetId, cats: S.cats, skipNY: true }] : [];
+    delete S.place; delete S.presetId; delete S.cats;
+  }
+  if (typeof S.active !== 'number' || S.active >= S.profiles.length) S.active = 0;
   save();
 }
 const defaultName = () => {
@@ -480,7 +480,9 @@ function viewMain() {
 function openInfo(id, jaLocal) {
   const C = CATS[id];
   if (!C) return;
-  const ru = LG() === 'ru';
+  const ref = (CAT_REF[LG()] || {})[id];
+  const txt = (arr, tr) => arr.map(([e, x], i) => [e, tr ? tr[i] : x]);
+  const R = ref ? { desc: ref.desc, ok: txt(C.ok, ref.ok), ng: txt(C.ng, ref.ng), tips: ref.tips } : { desc: C.desc, ok: C.ok, ng: C.ng, tips: C.tips };
   const tiles = arr => arr.map(([e, tx]) => `<div class="tile"><span class="e">${e}</span><span>${esc(tx)}</span></div>`).join('');
   const sheet = document.getElementById('sheet');
   ui.lastFocus = document.activeElement;
@@ -493,11 +495,10 @@ function openInfo(id, jaLocal) {
         <div><h2>${esc(catFull(id))}</h2><div class="ja">${esc(jaLocal || C.ja)}</div></div>
         <button class="x" data-close aria-label="${t('aClose')}">✕</button>
       </div>
-      ${ru ? '' : `<p class="muted small">${t('refRuOnly')}</p>`}
-      <p lang="ru">${C.desc}</p>
-      <h4>${t('ok')}</h4><div class="tiles" lang="ru">${tiles(C.ok)}</div>
-      <h4>${t('ng')}</h4><div class="tiles ng" lang="ru">${tiles(C.ng)}</div>
-      <h4>${t('tips')}</h4><ul class="tips" lang="ru">${C.tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+      <p>${esc(R.desc)}</p>
+      <h4>${t('ok')}</h4><div class="tiles">${tiles(R.ok)}</div>
+      <h4>${t('ng')}</h4><div class="tiles ng">${tiles(R.ng)}</div>
+      <h4>${t('tips')}</h4><ul class="tips">${R.tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
       <p class="muted small">${t('cityNote')}</p>
     </div>`;
   sheet.hidden = false;
@@ -541,7 +542,7 @@ function buildICS() {
       `RRULE:FREQ=${r.t === 'w' ? 'WEEKLY' : 'MONTHLY'};BYDAY=${byday}`,
       ...(ex.length ? [`EXDATE;VALUE=DATE:${ex.join(',')}`] : []),
       `SUMMARY:${icsEsc(C.icon + ' ' + catFull(x.c) + ' (' + x.ja + ')')}`,
-      `DESCRIPTION:${icsEsc((LG() === 'ru' ? C.desc + '\n' : '') + t('icsPut'))}`,
+      `DESCRIPTION:${icsEsc((((CAT_REF[LG()] || {})[x.c] || C).desc) + '\n' + t('icsPut'))}`,
       'TRANSP:TRANSPARENT',
       'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsEsc(t('icsTomorrow', { name: catFull(x.c) }))}`, 'TRIGGER:-PT4H', 'END:VALARM',
       'END:VEVENT');
