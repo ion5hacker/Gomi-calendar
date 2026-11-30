@@ -1,5 +1,6 @@
-const VERSION = 'gomi-v2';
-const ASSETS = ['./', './index.html', './styles.css', './data.js', './app.js', './manifest.webmanifest',
+// При публикации через GitHub Actions значение подменяется на хэш коммита (см. .github/workflows/static.yml)
+const VERSION = 'gomi-dev';
+const ASSETS = ['./', './index.html', './styles.css', './data.js', './holidays.js', './i18n.js', './app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
