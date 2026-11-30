@@ -298,6 +298,7 @@ function viewAddress() {
     ${results ? `<div class="results">${results}</div>` : ''}
   </section>
   ${cur() ? `<button class="btn ghost wide" data-go="main">${t('backToCal')}</button>` : ''}
+  ${cur() ? '' : backupCard(false)}
   <footer class="foot">${t('credits')}</footer>`;
 }
 
@@ -473,6 +474,7 @@ function viewMain() {
   <button id="ics" class="btn primary wide big">${t('addIcs')}</button>
   <button id="share" class="btn ghost wide">${t('share')}</button>
   <p class="muted small center">${t('icsNote')}</p>
+  ${backupCard(true)}
   <footer class="foot">${t('foot', { preset: esc(presetTitle(place, preset)) })}</footer>`;
 }
 
@@ -558,6 +560,78 @@ function downloadICS() {
   document.body.appendChild(a);
   a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+
+/* ---------- резервная копия ---------- */
+function backupCard(withExport) {
+  return `<section class="card backup">
+    <h3>${t('backup')}</h3>
+    <p class="muted small">${t('backupNote')}</p>
+    <div class="backup-btns">
+      ${withExport ? `<button class="btn ghost" id="export-backup">${t('backupExport')}</button>` : ''}
+      <button class="btn ghost" id="import-backup">${t('backupImport')}</button>
+    </div>
+    <input type="file" id="import-file" accept=".json,application/json" hidden>
+  </section>`;
+}
+
+async function exportBackup() {
+  const data = { app: 'gomi-calendar', version: 2, exported: new Date().toISOString(), lang: S.lang, active: S.active, profiles: S.profiles };
+  const name = `gomi-backup-${isoD(today())}.json`;
+  const file = new File([JSON.stringify(data, null, 2)], name, { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  toast(t('exportDone'));
+}
+
+// Файл недоверенный: пересобираем каждое поле, ничего не берём «как есть»
+const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+const intList = (v, lo, hi) => [...new Set((Array.isArray(v) ? v : []).filter(n => Number.isInteger(n) && n >= lo && n <= hi))];
+function cleanRule(r) {
+  if (!r || typeof r !== 'object') return null;
+  if (r.t === 'w') return { t: 'w', d: intList(r.d, 0, 6) };
+  if (r.t === 'm') return { t: 'm', n: intList(r.n, 1, 5), d: intList(r.d, 0, 6) };
+  if (r.t === 'r' || r.t === 'off') return { t: r.t };
+  return null;
+}
+function cleanProfile(p) {
+  if (!p || typeof p !== 'object' || !p.place || typeof p.place !== 'object' || !Array.isArray(p.cats)) return null;
+  const q = p.place;
+  const place = { pref: str(q.pref, 20), city: str(q.city, 40), ward: str(q.ward, 40), area: str(q.area, 60),
+    chome: str(q.chome, 5).replace(/\D/g, ''), ban: str(q.ban, 5).replace(/\D/g, ''), go: str(q.go, 5).replace(/\D/g, ''), preset: str(q.preset, 20) };
+  if (Number.isFinite(q.lat) && Number.isFinite(q.lon)) { place.lat = q.lat; place.lon = q.lon; }
+  if (!place.pref && !place.city && !place.ward && !place.area) return null;
+  relabel(place);
+  const cats = p.cats.map(x => {
+    const rule = x && typeof x.c === 'string' && Object.hasOwn(CATS, x.c) ? cleanRule(x.rule) : null;
+    return rule ? { c: x.c, ja: str(x.ja, 40) || CATS[x.c].ja.split('・')[0], rule } : null;
+  }).filter(Boolean).slice(0, 20);
+  if (!cats.length) return null;
+  return { name: str(p.name, 30).trim() || t('home'), place, presetId: PRESETS.some(x => x.id === p.presetId) ? p.presetId : 'default', cats, skipNY: p.skipNY !== false };
+}
+async function importBackup(file) {
+  try {
+    if (!file || file.size > 1e6) throw new Error('size');
+    const data = JSON.parse(await file.text());
+    if (!data || data.app !== 'gomi-calendar' || !Array.isArray(data.profiles)) throw new Error('format');
+    const profiles = data.profiles.slice(0, 10).map(cleanProfile).filter(Boolean);
+    if (!profiles.length) throw new Error('empty');
+    if (S.profiles.length && !confirm(t('importConfirm', { n: profiles.length }))) return;
+    S.profiles = profiles;
+    S.active = Number.isInteger(data.active) && data.active >= 0 && data.active < profiles.length ? data.active : 0;
+    if (I[data.lang]) S.lang = data.lang;
+    save();
+    Object.assign(ui, { view: 'main', month: null, selected: null, draft: null, editIdx: null, results: [], status: '' });
+    render(); window.scrollTo(0, 0);
+    toast(t('importOk', { n: profiles.length }));
+  } catch (e) {
+    alert(t('importBad'));
+  }
 }
 
 /* ---------- поделиться ---------- */
@@ -648,6 +722,7 @@ app.addEventListener('input', e => {
 });
 
 app.addEventListener('change', e => {
+  if (e.target.id === 'import-file') { const f = e.target.files[0]; e.target.value = ''; return importBackup(f); }
   if (e.target.id === 'add-cat' && e.target.value) {
     const k = e.target.value;
     ui.draft.cats.push({ c: k, ja: CATS[k].ja.split('・')[0], rule: k === 'bulky' ? { t: 'r' } : { t: 'w', d: [] } });
@@ -682,6 +757,8 @@ app.addEventListener('click', e => {
   if (b.id === 'hide-install') { S.hideInstall = true; save(); return render(); }
   if (b.id === 'ics') return downloadICS();
   if (b.id === 'share') return doShare();
+  if (b.id === 'export-backup') return exportBackup();
+  if (b.id === 'import-backup') return document.getElementById('import-file').click();
   if (ds.month) { ui.month = new Date(ui.month.getFullYear(), ui.month.getMonth() + +ds.month, 1); return render(); }
   if (ds.date) { ui.selected = fromIso(ds.date); return render(); }
 

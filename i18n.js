@@ -46,6 +46,9 @@ const I = {
     shareHead: 'Вывоз мусора', shareCopied: 'Расписание скопировано', shareTitle: 'Расписание вывоза мусора',
     update: 'Доступна новая версия приложения.', reload: 'Обновить',
     aPrev: 'Предыдущий месяц', aNext: 'Следующий месяц', aSettings: 'Настройки', aBack: 'Назад', aDel: 'Удалить', aClose: 'Закрыть', aLang: 'Язык',
+    backup: '💾 Резервная копия', backupExport: 'Сохранить в файл', backupImport: 'Восстановить из файла',
+    backupNote: 'Все адреса и расписания одним файлом — на случай переустановки приложения или смены телефона.',
+    importOk: 'Восстановлено адресов: {n}', importBad: 'Не удалось прочитать файл: это не резервная копия приложения.', importConfirm: 'Заменить текущие данные ({n} адр. в файле)?', exportDone: 'Копия сохранена',
     noscript: 'Для работы приложения включите JavaScript.', title: 'Мусор по графику',
   },
   en: {
@@ -89,6 +92,9 @@ const I = {
     shareHead: 'Trash pickup', shareCopied: 'Schedule copied', shareTitle: 'Trash pickup schedule',
     update: 'A new version of the app is available.', reload: 'Update',
     aPrev: 'Previous month', aNext: 'Next month', aSettings: 'Settings', aBack: 'Back', aDel: 'Delete', aClose: 'Close', aLang: 'Language',
+    backup: '💾 Backup', backupExport: 'Save to file', backupImport: 'Restore from file',
+    backupNote: 'All your addresses and schedules in one file — handy if you reinstall the app or switch phones.',
+    importOk: 'Addresses restored: {n}', importBad: 'Could not read the file: it is not a backup of this app.', importConfirm: 'Replace current data ({n} addresses in the file)?', exportDone: 'Backup saved',
     noscript: 'Please enable JavaScript to use this app.', title: 'Trash Schedule',
   },
   ja: {
@@ -132,6 +138,9 @@ const I = {
     shareHead: 'ごみ収集', shareCopied: 'スケジュールをコピーしました', shareTitle: 'ごみ収集スケジュール',
     update: 'アプリの新しいバージョンがあります。', reload: '更新',
     aPrev: '前の月', aNext: '次の月', aSettings: '設定', aBack: '戻る', aDel: '削除', aClose: '閉じる', aLang: '言語',
+    backup: '💾 バックアップ', backupExport: 'ファイルに保存', backupImport: 'ファイルから復元',
+    backupNote: 'すべての住所とスケジュールを1つのファイルに保存します。アプリの再インストールや機種変更に便利です。',
+    importOk: '復元した住所：{n}件', importBad: 'ファイルを読み込めません。このアプリのバックアップではありません。', importConfirm: '現在のデータを置き換えますか？（ファイル内：{n}件）', exportDone: 'バックアップを保存しました',
     noscript: 'このアプリを使うにはJavaScriptを有効にしてください。', title: 'ごみ収集カレンダー',
   },
 };
